@@ -13,7 +13,7 @@ Use this skill when you want your AI agent to preview, submit, inspect, and mana
 
 This skill is written for you, a Trading API user working with your own Alpaca paper-trading account, CLI profile, and local workspace. Your agent executes all operations through the `alpaca` command-line tool, giving you full visibility into every command and its output.
 
-This is the CLI-specific version. A generic (implementation-agnostic) version and an MCP-server version are also available as companion skills.
+This is the CLI-specific version. A generic (implementation-agnostic) version and a Trading API MCP version are also available as companion skills.
 
 ---
 
