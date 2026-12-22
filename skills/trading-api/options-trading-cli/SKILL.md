@@ -1,22 +1,24 @@
 ---
 name: alpaca-trading-options-trading-cli
 description: >
-  Research and structure defined-risk US options strategies on Alpaca paper accounts
-  using the Alpaca CLI. Ask investment outlook, shortlist 2–3 catalog structures
-  for user selection, then preview/submit via alpaca CLI when explicitly requested.
-  Self-contained: strategy catalog, education, payoff, comparison, examples, CLI
-  reference (Parts II–VII). Not investment advice.
+  Research and structure defined-risk US options strategies on your Alpaca account
+  using the Alpaca CLI. Defaults to paper; live is opt-in on explicit request.
+  Agent picks the CLI profile with you before any Alpaca call, asks investment outlook,
+  shortlists 2–3 catalog structures for user selection, then preview/submit via
+  alpaca CLI when explicitly requested. Self-contained: strategy catalog,
+  education, payoff, comparison, examples, CLI reference (Parts II–VII). Not
+  investment advice.
 ---
 
 # Alpaca Options Trading — CLI Version
 
-Use this skill when you want your AI agent to help you **explore** defined-risk US options strategies on Alpaca **paper** using the **`alpaca` CLI**.
+Use this skill when you want your AI agent to help you **explore** defined-risk US options strategies on Alpaca using the **`alpaca` CLI** — on **paper by default**, or on **live only when you explicitly ask for it**.
 
-Your agent **asks your investment outlook first**, shortlists **≥2–3** catalog structures for **you to select**, and only runs CLI order commands when you **explicitly** request execution. It does **not** recommend a specific trade or open with an order ticket.
+Your agent **uses paper unless you explicitly ask for live, and confirms which CLI profile to use before any Alpaca call**, then **asks your investment outlook first**, shortlists **≥2–3** catalog structures for **you to select**, and only runs CLI order commands when you **explicitly** request execution. It does **not** recommend a specific trade or open with an order ticket.
 
-This skill is written for you, a Trading API user working with your own Alpaca paper-trading account, CLI profile, and local workspace. Your agent executes all operations through the `alpaca` command-line tool, stays within the **25-strategy catalog** in **Part II**, and presents tradeoffs objectively — **not investment advice**.
+This skill is written for you, a Trading API user working with your own Alpaca account, CLI profile(s), and local workspace. Your agent executes all operations through the `alpaca` command-line tool, stays within the **25-strategy catalog** in **Part II**, and presents tradeoffs objectively — **not investment advice**.
 
-This is the CLI-specific version. An MCP-server version is also available as a companion skill.
+This is the CLI-specific version. An MCP-server version is also available as a companion skill. For a dedicated paper-only equity/crypto workflow that hard-blocks live credentials, use `alpaca-trading-paper-trading-cli` instead.
 
 **All shell commands require `required_permissions: ["all"]`.** Run outside the sandbox so the CLI can access local authentication. The CLI prints JSON by default; filter it with the built-in `--jq` flag.
 
@@ -24,31 +26,33 @@ This is the CLI-specific version. An MCP-server version is also available as a c
 
 ## 0 - How your AI agent should use this skill
 
-1. **Prove paper mode and confirm the account before any other Alpaca call.** Run `alpaca doctor` and require its `Trading:` line to read `https://paper-api.alpaca.markets`. The profile name is not proof — an exported `ALPACA_LIVE_TRADE=true` sends a profile named "paper" to the live endpoint, and `alpaca doctor` reports the fully resolved result. Never pass `-p`/`--profile` to any command: `alpaca doctor` silently ignores it while other commands honor it, so the check and the order could resolve to different endpoints. To target a non-default profile, set `ALPACA_PROFILE` once for the session (see [`alpaca-trading-paper-trading-cli`](../paper-trading-cli/SKILL.md) Step 10). Then run `alpaca account get --jq '.account_number'` and show only the full `account_number` plus **PAPER**. Repeat both facts in every order preview. Stop if the endpoint is not paper or `account_number` is missing. Do not display API keys, secrets, or credential variable names.
+1. **Default to paper, then pick the CLI profile, before any other Alpaca call.** The session environment is **paper** unless the user explicitly asks to trade live (for example, "use my live account"). Do not ask "paper or live?" up front, and never infer live from a profile name, an exported variable, or an account number. Run `alpaca profile list` and show the available profiles. If more than one profile exists, ask the user which one to use — never pick silently, even if a profile name looks obviously right. If only one profile exists, confirm with the user that it's the one they want. Set the chosen profile as `ALPACA_PROFILE` for the session — **never** pass `-p`/`--profile` per command, since some commands honor it and others (like `alpaca doctor`) ignore it, which can make the check and the order resolve to different endpoints.
 
-2. **Ask subjective outlook first** if missing (underlying, direction, horizon, max loss budget). Do not ask the user to recall holdings or events when Alpaca CLI access is available.
+2. **Verify the chosen profile matches the session environment** — paper by default, live only if the user explicitly asked for it. Run `alpaca doctor` and `alpaca account get --jq '.account_number'`. Show only the full `account_number` and **PAPER** or **LIVE**, classified from the `Trading:` line `alpaca doctor` reports (`https://paper-api.alpaca.markets` = paper; `https://api.alpaca.markets` = live) — not from the profile name alone, since a profile named "paper" can still resolve to live if `ALPACA_LIVE_TRADE` is set. If the resolved environment **disagrees** with the session environment, **STOP** and surface the mismatch — do not proceed on either environment or let the user override by re-stating intent without fixing the profile. A paper session that resolves to live never continues on live: the user must select a paper profile, or explicitly opt in to live and pick a profile that resolves to live. Repeat both facts in every order preview. Stop if `account_number` is missing. Do not display API keys, secrets, or credential variable names.
 
-3. **Enrich from Alpaca CLI before shortlisting.** Run `alpaca position list` and match the underlying. Then use `alpaca data corporate-actions`—the CLI wrapper for Alpaca's [`GET /v1/corporate-actions`](https://docs.alpaca.markets/us/reference/corporateactions-1)—with symbol, start, end, `data_quality=all`, and pagination through target expiry. Inspect dividends, splits, mergers, spin-offs, reorganizations, redemptions, and all other returned types. Run `alpaca data news` separately for earnings/catalyst evidence. Use `--help`/`--schema` to discover installed flags. Label news-derived dates unconfirmed; Alpaca has no dedicated earnings calendar.
+3. **Ask subjective outlook first** if missing (underlying, direction, horizon, max loss budget). Do not ask the user to recall holdings or events when Alpaca CLI access is available.
 
-4. **Shortlist ≥2–3 structures** from **Part V** using the verified holding/event context — objective comparison; **you select** the catalog strategy #. No “recommended” trade.
+4. **Enrich from Alpaca CLI before shortlisting.** Run `alpaca position list` and match the underlying. Then use `alpaca data corporate-actions`—the CLI wrapper for Alpaca's [`GET /v1/corporate-actions`](https://docs.alpaca.markets/us/reference/corporateactions-1)—with symbol, start, end, `data_quality=all`, and pagination through target expiry. Inspect dividends, splits, mergers, spin-offs, reorganizations, redemptions, and all other returned types. Run `alpaca data news` separately for earnings/catalyst evidence. Use `--help`/`--schema` to discover installed flags. Label news-derived dates unconfirmed; Alpaca has no dedicated earnings calendar.
 
-5. **Teach when needed.** **Part III** (modules A–K).
+5. **Shortlist ≥2–3 structures** from **Part V** using the verified holding/event context — objective comparison; **you select** the catalog strategy #. No “recommended” trade.
 
-6. **Run payoff calculator** (**Part IV**) after **you** select a structure — re-run when strikes or credit change (Module F).
+6. **Teach when needed.** **Part III** (modules A–K).
 
-7. **Execute only on explicit request** — gather legs, show CLI preview + exact command, then confirm or auto-submit per `confirmation_mode`.
+7. **Run payoff calculator** (**Part IV**) after **you** select a structure — re-run when strikes or credit change (Module F).
 
-8. **Reconfirm paper before execution.** Repeat the full `account_number` and `PAPER`. Re-run `alpaca doctor` and **STOP** unless its `Trading:` line is the paper endpoint — this skill never submits to a live account.
+8. **Execute only on explicit request** — gather legs, show CLI preview + exact command, then confirm or auto-submit per `confirmation_mode` (paper) or typed `LIVE` (live).
 
-9. **Discover contracts** — `alpaca data option chain` (**Part VII**).
+9. **Reconfirm environment and profile before execution.** Repeat the full `account_number` and `PAPER` or `LIVE`. Re-run `alpaca doctor`. On **live**, the preview must carry a real-money warning and submission requires the user to type the literal word `LIVE` — `confirmation_mode` has no effect on this gate.
 
-10. **Show order preview** with account number, `PAPER`, payoff table, the full CLI command(s), and the `--dry-run` request body — **never** before the user selects a structure and asks to execute.
+10. **Discover contracts** — `alpaca data option chain` (**Part VII**).
 
-11. **Confirm before submit** — `confirmation_mode: on` (default) prompts yes/no after preview; `off` auto-submits after preview.
+11. **Show order preview** with account number, `PAPER` or `LIVE`, the active CLI profile name, payoff table, the full CLI command(s), and the `--dry-run` request body — **never** before the user selects a structure and asks to execute.
 
-12. **Submit** — `alpaca order submit` (single-leg, or `--order-class mleg --legs` for multi-leg).
+12. **Confirm before submit** — on **paper**, `confirmation_mode: on` (default) prompts yes/no after preview and `off` auto-submits after preview. On **live**, submission always requires the user to type `LIVE`, regardless of `confirmation_mode`.
 
-13. **Monitor** — `alpaca order get --order-id`, `alpaca position list`.
+13. **Submit** — `alpaca order submit` (single-leg, or `--order-class mleg --legs` for multi-leg).
+
+14. **Monitor** — `alpaca order get --order-id`, `alpaca position list`. If credentials or profile change mid-session, re-run Steps 1–2.
 
 ---
 
@@ -72,19 +76,22 @@ go install github.com/alpacahq/cli/cmd/alpaca@latest
 
 > The CLI is in **Alpha Preview**. Commands, flags, and output formats may change between releases, so your agent discovers flags with `--help` rather than trusting any list in this file.
 
-### Paper profile configured
+### Profile(s) configured for the environment(s) you'll use
 
 ```bash
 alpaca profile login --api-key
+alpaca profile list
 alpaca doctor
 ```
+
+Set up a paper profile. Add a live profile only if you intend to opt in to live trading. Your agent lists the profiles and confirms which one to use at session start (§0 Step 1) — it does not assume there's only one.
 
 ### Runtime
 
 | Requirement | Detail |
 |---|---|
-| Paper endpoint | `alpaca doctor` `Trading:` line is `https://paper-api.alpaca.markets`; verified each session |
-| Options enabled | Paper: enabled by default; confirm `options_trading_level` (the effective level) ≥ strategy need |
+| CLI profile | At least one configured; agent lists and picks one each session (§0 Step 1) |
+| Options enabled | Paper: enabled by default; live: needs dashboard approval; confirm `options_trading_level` (the effective level) ≥ strategy need |
 | `--jq` | Built-in filter for the CLI's JSON output; external `jq` is not required |
 | Strategy catalog | **Part II** (below) |
 | Education | **Part III** |
@@ -97,6 +104,7 @@ alpaca doctor
 
 | Parameter | Description | Default | Required |
 |---|---|---|---|
+| `account_mode` | `paper` or `live` | **`paper`** — `live` only on explicit user request | No |
 | `intent` | Research, structure, or execute | **`structure`** | Yes |
 | `strategy` | One of 25 from **Part II** | **You select** from shortlist | Yes (execute) |
 | `underlying` | e.g., `SPY`, `AAPL` | — | Yes (structure/execute) |
@@ -107,32 +115,35 @@ alpaca doctor
 | `limit_price` | Net debit/credit for `mleg` | From quotes | Conditional |
 | `position_intent` | Per leg | Inferred | Yes (options) |
 | `time_in_force` | `day`, `gtc` | `day` | Yes |
-| `confirmation_mode` | `on` = yes after preview; `off` = auto-submit after preview | `on` | No |
-| `profile` | CLI profile name, set via `ALPACA_PROFILE` for the whole session — **never** with `-p`/`--profile` | Active paper profile | No |
+| `confirmation_mode` | `on` = yes after preview; `off` = auto-submit after preview (paper only — live always requires typed `LIVE`) | `on` | No |
+| `profile` | CLI profile name | **User-selected** from `alpaca profile list` (§0 Step 1) | Yes |
 
 ### Confirmation mode (`confirmation_mode`)
 
-| Value | Behavior |
-|-------|----------|
-| `on` (default) | Preview → **Submit? (yes / no)** → submit on yes |
-| `off` | Preview → **submit immediately** (no yes/no) |
+| Value | Paper behavior | Live behavior |
+|-------|----------------|---------------|
+| `on` (default) | Preview → **Submit? (yes / no)** → submit on yes | Preview with real-money warning → user types the literal word `LIVE` → submit |
+| `off` | Preview → **submit immediately** (no yes/no) | **No effect.** Live ignores `confirmation_mode: off` — typing `LIVE` is always required |
 
-Set at session start or per trade (`on` | `off`). Your agent records the active value in every preview and `notes.md`.
+Set at session start or per trade (`on` | `off`). Your agent records the active value, the chosen profile, and the environment in every preview and `notes.md`.
 
-**When `off`:** preview remains mandatory (legs, limit, max loss, payoff summary, environment). No yes/no prompt. The paper gate still runs before every submit.
+**Paper, `off`:** preview remains mandatory (legs, limit, max loss, payoff summary, environment, profile). No yes/no prompt.
 
-**When `on`:** require explicit yes before every submit.
+**Paper, `on`:** require explicit yes before every submit.
 
-`confirmation_mode` governs order entry only. Exercise instructions always require an explicit yes.
+**Live, any `confirmation_mode`:** preview carries a real-money warning. Submission requires the user to type the literal word `LIVE` — not "yes." This is never auto-submitted, even with `confirmation_mode: off`.
 
-Wheel and multi-step workflows: each **order submit** follows the active `confirmation_mode`.
+`confirmation_mode` governs order entry only on paper. Exercise instructions always require an explicit yes (paper or live).
+
+Wheel and multi-step workflows: each **order submit** follows this logic independently.
 
 
 ### Strategy confirmation checklist
 
 Before building orders, your agent confirms:
 
-- [ ] Full `account_number` and `PAPER` shown before account-based results and in the preview
+- [ ] Session is paper, or you explicitly opted in to live; you picked a profile from `alpaca profile list`, and the verified `alpaca doctor` environment matches
+- [ ] Full `account_number` and `PAPER` or `LIVE` shown before account-based results and in the preview
 - [ ] Holdings were queried from Alpaca; failed lookups are marked unknown
 - [ ] Corporate Actions + News were searched through target expiry
 - [ ] News-derived event dates are labeled unconfirmed
@@ -140,9 +151,9 @@ Before building orders, your agent confirms:
 - [ ] All legs: OCC symbols, intents, ratios
 - [ ] Options approval level sufficient
 - [ ] Stock held for covered structures (if applicable)
-- [ ] Paper endpoint verified (`alpaca doctor` `Trading:` line is paper-api; no `-p`/`--profile` in any command)
+- [ ] `alpaca doctor` passed for the chosen profile (no `-p`/`--profile` in any command)
 - [ ] `options_buying_power` sufficient for proposed order
-- [ ] Full CLI command(s) shown in preview
+- [ ] Full CLI command(s) shown in preview, including the active profile name
 
 ---
 
@@ -166,6 +177,14 @@ Your agent runs `alpaca order submit --help` before assuming flags. For `mleg`, 
 
 ## 4 - Workflow
 
+### Phase 0: Environment and profile selection (every session)
+
+```bash
+alpaca profile list
+```
+
+Use paper unless the user explicitly asked for live. Confirm which listed profile to use. Set `ALPACA_PROFILE` for the session (never `-p`/`--profile` per command).
+
 ### Phase 1: Strategy confirmation
 
 Map your intent to one of 25 strategies. Restate outlook, legs, and max loss. Wait for your confirmation.
@@ -174,14 +193,14 @@ Map your intent to one of 25 strategies. Restate outlook, legs, and max loss. Wa
 
 Relevant **Part III** modules for new users or short premium.
 
-### Phase 3: Paper verification (every session)
+### Phase 3: Account verification (every session)
 
 ```bash
 alpaca doctor
 alpaca account get --jq '{account_number, status, trading_blocked, options_approved_level, options_trading_level, options_buying_power, buying_power}'
 ```
 
-**STOP** unless the `alpaca doctor` `Trading:` line reads `https://paper-api.alpaca.markets`. The account response never proves paper on its own — live and paper accounts return the same shape.
+Classify environment from the `alpaca doctor` `Trading:` line, not the profile name. **STOP** if this does not match what the user asked for in Phase 0.
 
 ### Phase 4: Contract discovery
 
@@ -198,6 +217,7 @@ On 0DTE, Greek fields may be null when \(T - t \to 0\); use quotes from chain ou
 **Single-leg:**
 
 ```bash
+CLIENT_ORDER_ID="$(uuidgen)"  # once per logical order; reuse on dry-run, submit, and retry
 alpaca order submit \
   --symbol AAPL250919C00210000 \
   --qty 1 \
@@ -206,27 +226,28 @@ alpaca order submit \
   --limit-price 3.50 \
   --time-in-force day \
   --position-intent buy_to_open \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 ```
 
 **Multi-leg (`mleg`):**
 
 ```bash
+CLIENT_ORDER_ID="$(uuidgen)"  # once per logical order; reuse on dry-run, submit, and retry
 alpaca order submit \
   --order-class mleg \
   --qty 1 \
   --type limit \
   --limit-price 0.95 \
   --time-in-force day \
-  --client-order-id "$(uuidgen)" \
+  --client-order-id "$CLIENT_ORDER_ID" \
   --legs '[ ... ]'
 ```
 
-Run the exact command with `--dry-run` first and show its request body in the preview. Show full preview table, exact command, and `confirmation_mode`. If `on`, ask **Submit? (yes / no)**. If `off`, run after preview.
+Set `CLIENT_ORDER_ID` once per logical order. Run the exact command with `--dry-run` first, reusing that same id, and show its request body in the preview. Show full preview table (profile, `PAPER`/`LIVE`, legs, limit, max loss), exact command, and `confirmation_mode`. On **paper**: if `on`, ask **Submit? (yes / no)**; if `off`, run after preview. On **live**: always show the real-money warning and ask the user to type the literal word `LIVE` — `confirmation_mode` does not change this.
 
 ### Phase 6: Submit and monitor
 
-Execute after your yes (or after the preview when `confirmation_mode` is `off`). Poll `alpaca order get --order-id …`. Refresh `alpaca position list`.
+Execute after your yes (paper) or typed `LIVE` (live). Poll `alpaca order get --order-id …`. Refresh `alpaca position list`.
 
 ### Phase 7: Exercise (when needed)
 
@@ -234,7 +255,7 @@ Execute after your yes (or after the preview when `confirmation_mode` is `off`).
 alpaca option exercise --help
 ```
 
-Exercise acts on all held contracts of the symbol and is irreversible — show the contract, the resulting underlying obligation, and the cash impact, and require an explicit yes regardless of `confirmation_mode`. Warn about automatic ITM exercise at expiry per [Alpaca options docs](https://docs.alpaca.markets/us/docs/options-trading).
+Exercise acts on all held contracts of the symbol and is irreversible — show the contract, the resulting underlying obligation, and the cash impact, and require an explicit yes regardless of `confirmation_mode` (and on live, also regardless of the typed-`LIVE` order gate). Warn about automatic ITM exercise at expiry per [Alpaca options docs](https://docs.alpaca.markets/us/docs/options-trading).
 
 ---
 
@@ -259,10 +280,10 @@ Save every CLI stdout/stderr to `raw/`.
 
 ## 6 - Execution rules
 
-1. **Account identity first** — show the full `account_number` and `PAPER` before any other account result
+1. **Environment and profile first** — paper unless the user explicitly asked for live; list profiles with `alpaca profile list`, let the user pick, then show the full `account_number` and `PAPER` or `LIVE` before any other account result
 2. **Outlook first** — ask investment outlook; shortlist **≥2–3** structures; **user selects** before any CLI order command
 3. **No trade recommendations** — objective comparisons only; not investment advice
-4. **Paper only** — `alpaca doctor` must resolve to the paper endpoint before every submission; never pass `-p`/`--profile`
+4. **Paper by default, live opt-in** — never switch to live without an explicit user request; verify the chosen profile's resolved environment matches the session environment before every submission; never pass `-p`/`--profile`
 5. **All commands** — `required_permissions: ["all"]`
 6. **Discover flags** — `--help` before assuming syntax
 7. **JSON output** — the CLI prints JSON by default; filter with `--jq`
@@ -282,21 +303,26 @@ Before every submit, re-run the strategy confirmation checklist in §2 and the *
 
 ## 8 - Disclosures, safety, and data handling
 
-> Options involve significant risk and are not suitable for all investors. Read the [Options Disclosure Document](https://www.theocc.com/company-information/documents-and-archives/options-disclosure-document). Paper trading is simulated. This material is not investment advice. Review [Alpaca disclosures](https://alpaca.markets/disclosures).
+> Options involve significant risk and are not suitable for all investors. Read the [Options Disclosure Document](https://www.theocc.com/company-information/documents-and-archives/options-disclosure-document). Paper trading is simulated and may not reflect live fills, fees, or liquidity. **Live trading risks real money** — losses can exceed the premium paid on short-option positions. This material is not investment advice. Review [Alpaca disclosures](https://alpaca.markets/disclosures).
 
-Your agent includes this in sessions involving order placement. Never store API keys in run folders.
+Your agent includes this in sessions involving order placement, and repeats the live-specific warning on every live preview. Never store API keys in run folders.
 
 ---
 
 ## 9 - Anti-patterns
 
-- **NEVER** use account data or preview an order without showing the full `account_number` and `PAPER`
+- **NEVER** switch to live without an explicit user request — the session is paper by default
+- **NEVER** ask "paper or live?" up front — paper is the default, and live is opt-in
+- **NEVER** auto-select a CLI profile when more than one is configured — list them and let the user choose
+- **NEVER** trust a profile's name as proof of environment — classify from `alpaca doctor`'s `Trading:` line
+- **NEVER** pass `-p`/`--profile` per command — set `ALPACA_PROFILE` once for the session so the check and the order resolve to the same endpoint
+- **NEVER** use account data or preview an order without showing the full `account_number` and whether the profile is `PAPER` or `LIVE`
 - **NEVER** recommend a specific trade or build CLI order commands before the user selects a structure and sets execute intent
 - **NEVER** shortlist fewer than 2 catalog structures when matching an outlook (unless only one valid after exclusions)
 - **NEVER** ask the user for holdings before trying `alpaca position list`
 - **NEVER** present Alpaca News as an authoritative earnings calendar
-- **NEVER** submit unless `alpaca doctor` resolves to the paper endpoint — this skill does not trade live
-- **NEVER** treat the profile name as proof of paper, or pass `-p`/`--profile` to any command
+- **NEVER** accept "yes" (or anything other than the literal word `LIVE`) as sufficient to submit a live order
+- **NEVER** let `confirmation_mode: off` bypass the typed `LIVE` confirmation on a live profile
 - **NEVER** bypass CLI with raw `curl` when this is the CLI skill
 - **NEVER** omit `--position-intent` on options
 - **NEVER** use non-simplified `ratio_qty` in mleg JSON
@@ -312,7 +338,7 @@ Your agent includes this in sessions involving order placement. Never store API 
 
 | Part | Section | Contents |
 |---|---|---|
-| **I** | §0–§9 above | CLI workflow, paper verification, command patterns |
+| **I** | §0–§9 above | CLI workflow, environment/profile selection, command patterns |
 | **II** | Strategy Catalog | All 25 strategies |
 | **III** | Education Modules | Modules A–K |
 | **IV** | Payoff Calculator | Breakeven engine (#1–25) |
@@ -325,7 +351,7 @@ Your agent includes this in sessions involving order placement. Never store API 
 | Skill | Description |
 |---|---|
 | `alpaca-trading-options-trading-mcp` | MCP execution version |
-| `alpaca-trading-paper-trading-cli` | Generic paper CLI workflow; source of the paper gate |
+| `alpaca-trading-paper-trading-cli` | Dedicated paper-only equity/crypto CLI workflow — hard-blocks live |
 | `alpaca-trading-backtest` | Historical signals |
 
 ---
@@ -624,7 +650,7 @@ All verticals: same expiration, different strikes, 2-leg `mleg`.
 |-------|--------|
 | **Structure** | Long stock (underwater) + buy 1 ATM call + sell 2 OTM calls |
 | **Outlook** | Recover basis without adding cash to stock |
-| **Alpaca** | Stock + 3-leg `mleg`; L3 |
+| **Alpaca** | Stock already held + 2-leg `mleg`, `ratio_qty` 1 and 2; L3 |
 | **Where it breaks** | Rally through upper strikes; short call assignment |
 
 ---
@@ -804,9 +830,9 @@ A null Greek does not imply zero delta. Use **quotes**, **intrinsic value**, and
 
 1. **Call backspread** — sell 1 lower-strike call, buy 2+ higher-strike calls (ratio 1:2 in this catalog). Defined-risk convex bullish play; opposite of a ratio spread (which is excluded).
 2. **Put backspread** — sell 1 higher-strike put, buy 2 lower-strike puts. Defined-risk convex bearish play.
-3. **Stock repair** — long underwater stock + buy 1 ATM call + sell 2 OTM calls. Attempts to recover basis without adding cash to the stock; max outcome capped by short calls.
+3. **Stock repair** — long underwater stock + buy 1 ATM call + sell 2 OTM calls. Attempts to recover basis without adding cash to the stock; max outcome capped by short calls. That is **two option legs** (`ratio_qty` 1 and 2) on stock already held — not a three-leg order.
 
-**Your agent should:** Map these to `mleg` with simplified ratios (GCD = 1); show max loss before submit. For stock repair, verify stock is already held.
+**Your agent should:** Map backspreads and stock repair to a 2-leg `mleg` with simplified ratios (GCD = 1); show max loss before submit. For stock repair, verify stock is already held and do not add the shares as an option leg.
 
 ---
 
@@ -826,12 +852,12 @@ Always include before order placement:
 
 **Cover:**
 
-1. **Account identity** — before using the account, prove paper mode (§0 Step 1) and show the full `account_number` with `PAPER`. Repeat both in every order preview.
-2. **Paper enablement** — options enabled by default on paper accounts.
+1. **Paper by default** — the session is paper unless you explicitly ask for live; your agent never switches to live on its own. Before any Alpaca call it lists CLI profiles with `alpaca profile list`, lets you pick one, and shows the full `account_number` plus `PAPER` or `LIVE`, classified from `alpaca doctor`'s `Trading:` line. Repeat both in every order preview. Stop on a mismatch between the session and verified environment.
+2. **Options enablement** — options enabled by default on paper accounts; live accounts need dashboard approval.
 3. **Buying power** — check `options_buying_power` (and `buying_power`) before debits and CSPs.
 4. **Contracts API defaults** — omitting `expiration_date_lte` returns only through **next weekend**; set explicit date range.
 5. **GTC orders** — supported; warn about cross-session fills when you choose `gtc`.
-6. **Confirmation mode** — `on` (default) requires yes after preview; `off` auto-submits after preview. Both are paper-only.
+6. **Confirmation mode** — on **paper**, `on` (default) requires yes after preview and `off` auto-submits after preview. On **live**, submission always requires the user to type the literal word `LIVE` in the preview — `confirmation_mode` has no effect on live.
 7. **Structure vs execute** — shortlist **≥2–3** catalog structures from outlook; **you select** before any order preview (compliance — not investment advice).
 8. **Automatic holdings context** — query Alpaca positions before shortlisting. A failed query means “unknown,” not “no shares.”
 9. **Automatic event context** — query Corporate Actions through target expiry for dividends, splits, mergers, and related events; search Alpaca News for earnings/catalyst mentions.
@@ -849,7 +875,7 @@ Always include before order placement:
 |------|---------------------|
 | **Research / learn** | Teach modules A–K; no orders |
 | **Structure** | Ask outlook → shortlist **≥2–3** strategies from catalog; **you select**; optional Part IV payoff — **no order preview** |
-| **Execute** | Full workflow after **your** structure selection + the paper gate in §0 Step 1; `confirmation_mode` controls auto-submit after preview |
+| **Execute** | Full workflow after **your** structure selection + environment/profile verification in §0 Steps 1–2; paper uses `confirmation_mode`, live always requires typed `LIVE` |
 
 If you skip education modules on your first session, your agent offers a one-paragraph summary of max loss and assignment risk before preview.
 
@@ -867,7 +893,7 @@ Deterministic **at-expiration** calculator for every strategy in the catalog (Pa
 
 1. Collect inputs from you or from chain quotes (strikes, net debit/credit per share, stock basis if needed).
 2. Look up the strategy section below (#1–25).
-3. Compute **max profit**, **max loss**, and **breakeven(s)** using the formulas.
+3. Compute **max profit**, **max loss**, and **breakeven(s)** using the formulas. A root is a breakeven only if it lies inside the price region where its formula applies and is \(\ge 0\). A negative max loss is a guaranteed minimum gain; a negative max profit is a guaranteed loss. In both cases, report **no breakeven**.
 4. Build an **expiry payoff table** (minimum 5 underlying prices — see template in §1).
 5. Show results in the order preview alongside legs and approval level.
 
@@ -947,9 +973,9 @@ Assume **1 unit = 100 shares** + option legs scaled 1:1 unless noted.
 
 | Metric | Formula (per share) | Notes |
 |--------|---------------------|-------|
-| **Max profit @ expiry** | \(K - B + C_c\) | When \(S \ge K\) |
-| **Max loss @ expiry** | \(B - C_c\) | When \(S = 0\) (stock loss partially offset by premium) |
-| **Breakeven @ expiry** | \(B - C_c\) | Stock + premium combined |
+| **Max profit @ expiry** | \(K - B + C_c\) | When \(S \ge K\). Negative when \(B - C_c > K\): the position loses at every price |
+| **Max loss @ expiry** | \(B - C_c\) | When \(S = 0\) (stock loss partially offset by premium). Negative when \(B < C_c\): the position gains at every price |
+| **Breakeven @ expiry** | \(B - C_c\) | Only when \(0 \le B - C_c \le K\); otherwise **no breakeven** |
 
 **Expiry P&L / share (100 shares):** \(\min(S, K) - B + C_c\)
 
@@ -975,11 +1001,13 @@ Assume **1 unit = 100 shares** + option legs scaled 1:1 unless noted.
 
 | Metric | Formula (per share) |
 |--------|---------------------|
-| **Max loss @ expiry** | \(B - K_p + D_p\) |
+| **Max loss @ expiry** | \(B - K_p + D_p\) when \(S \le K_p\). If negative, it is a guaranteed minimum gain |
 | **Max profit** | Unlimited (\(S - B - D_p\) for large \(S\)) |
-| **Breakeven @ expiry** | \(B + D_p\) |
+| **Breakeven @ expiry** | \(B + D_p\) only when \(B + D_p \ge K_p\); otherwise **no breakeven** |
 
 **Expiry P&L / share:** \(S - B + \max(K_p - S, 0) - D_p\)
+
+Example (no breakeven): basis \(50\), long put \(95\) bought for \(2\). \(B + D_p = 52\) is below \(K_p\), so it is not a breakeven. P&L is at least \(95 - 50 - 2 = +43\) at every price.
 
 ---
 
@@ -989,9 +1017,9 @@ Assume **1 unit = 100 shares** + option legs scaled 1:1 unless noted.
 
 | Metric | Formula (per share) |
 |--------|---------------------|
-| **Max loss @ expiry** | \(B - K_p + N\) |
-| **Max gain @ expiry** | \(K_c - B - N\) |
-| **Breakeven @ expiry** | \(B + N\) |
+| **Max loss @ expiry** | \(B - K_p + N\) when \(S \le K_p\). If negative, it is a guaranteed minimum gain |
+| **Max gain @ expiry** | \(K_c - B - N\) when \(S \ge K_c\). If negative, the position loses at every price |
+| **Breakeven @ expiry** | \(B + N\) only when \(K_p \le B + N \le K_c\). Below \(K_p\) the position profits at every price; above \(K_c\) it loses at every price. Either way, report **no breakeven** |
 
 **Expiry P&L / share:** \(\min(S, K_c) - B + \max(K_p - S, 0) - N\)
 
@@ -1007,7 +1035,22 @@ Net option flow per share: \(N = D_{pL} - C_c - C_{pS}\) (adjust signs if net cr
 |--------|---------------------|
 | **Max loss @ expiry** | \(B + N - (K_{pL} - K_{pS})\) at \(S = 0\). Loss is floored at \(B - K_{pL} + N\) only between \(K_{pS}\) and \(K_{pL}\); below \(K_{pS}\) it grows again |
 | **Max gain @ expiry** | \(K_c - B - N\) |
-| **Breakeven @ expiry** | \(B + N\) (approximate; verify with payoff table) |
+| **Breakeven @ expiry** | Solve per region below. \(B + N\) is a root **only** when \(K_{pL} \le B + N \le K_c\). If no region contains a root, report **no breakeven** |
+
+**Expiry P&L / share** (\(K_{pS} < K_{pL} < K_c\); keep a root only if it is inside its region **and** \(\ge 0\) — stock price cannot go negative):
+
+| Region | P&L / share | Root |
+|--------|-------------|------|
+| \(S < K_{pS}\) | \(S - B + (K_{pL} - K_{pS}) - N\) | \(B + N - (K_{pL} - K_{pS})\), keep only if \(0 \le \text{root} < K_{pS}\) |
+| \(K_{pS} \le S < K_{pL}\) | flat \(K_{pL} - B - N\) | the whole segment, only if this equals 0 |
+| \(K_{pL} \le S \le K_c\) | \(S - B - N\) | \(B + N\), keep if inside the segment |
+| \(S > K_c\) | flat \(K_c - B - N\) | the whole region, only if this equals 0 |
+
+If the first-region root is negative, there is **no breakeven in that region** — check \(S = 0\) directly: if P&L at \(S=0\) is already positive, the position profits at every reachable price and has no breakeven at all.
+
+Example 1 (breakeven exists): basis \(80\), long put \(95\), short put \(90\), short call \(110\), \(N = 0\). \(B + N = 80\) is below \(K_{pL}\), so it is not a breakeven (P&L there is \(+5\)). The root in \(S < K_{pS}\) is \(75\), which is \(\ge 0\) — keep it.
+
+Example 2 (no breakeven): basis \(3\), long put \(95\), short put \(90\), short call \(110\), \(N = 0\). The first-region root is \(3 + 0 - (95-90) = -2\), which is negative — reject it. P&L at \(S=0\) is \(+2\), so this position profits at every possible price; report **no breakeven**.
 
 **Your agent must** build a 5+ row payoff table — piecewise between \(K_{pS}\), \(K_{pL}\), \(K_c\).
 
@@ -1021,7 +1064,7 @@ Net option flow per share: \(N = D_{pL} - C_c - C_{pS}\) (adjust signs if net cr
 |--------|---------------------|
 | **Max profit @ expiry** | \(K_c - B + C_{\text{tot}}\) when \(S \ge K_c\) |
 | **Max loss @ expiry** | \(B + K_p - C_{\text{tot}}\) at \(S = 0\) — the stock goes to zero and the short put is assigned, so below \(K_p\) losses accrue at twice the stock's rate |
-| **Breakeven** | One: \(B - C_{\text{tot}}\) when that is \(\ge K_p\); otherwise \((B + K_p - C_{\text{tot}})/2\). No upper breakeven — P&L is flat above \(K_c\) |
+| **Breakeven** | At most one: \(B - C_{\text{tot}}\) when \(K_p \le B - C_{\text{tot}} \le K_c\); otherwise \((B + K_p - C_{\text{tot}})/2\) when \(B - C_{\text{tot}} < K_p\) and that root is \(\ge 0\). If \(B - C_{\text{tot}} > K_c\), the position loses at every price: **no breakeven**. No upper breakeven — P&L is flat above \(K_c\) |
 
 **Expiry P&L / share:** \(\min(S, K_c) - B + C_{\text{tot}} - \max(K_p - S, 0)\)
 
@@ -1097,9 +1140,11 @@ Buy \(K_2\) put, sell \(K_1\) put, net debit \(D\)
 
 ### #14 — Diagonal spread
 
-**Inputs:** Long far leg (\(K_l\), \(D_l\)), short near leg (\(K_s\), \(C_s\)); net \(N = D_l - C_s\)
+**Inputs:** Long far leg (\(K_l\), \(D_l\)), short near leg (\(K_s\), \(C_s\)); net \(N = D_l - C_s\) (positive = net debit)
 
-Same as calendar: **multi-expiry** — run payoff table at **near expiry** with stated assumptions for the remaining long leg (mark at intrinsic or quote).
+Same as calendar: **multi-expiry** — run a payoff table at **near expiry** and say whether the remaining long leg is marked at intrinsic or at a quote.
+
+**Near-expiry loss bound** with the long marked at intrinsic. Calls: \(N\) when \(K_s \ge K_l\); \(N + (K_l - K_s)\) when the short strike is below the long strike. Puts: \(N\) when \(K_s \le K_l\); \(N + (K_s - K_l)\) when the short strike is above the long strike. Do **not** quote \(\approx N\) unless the short strike is at or beyond the long strike. A long 110 call at $5 and a short 100 call at $3 has \(N = 2\) but about **$12**/share of intrinsic loss at $110.
 
 ---
 
@@ -1108,7 +1153,7 @@ Same as calendar: **multi-expiry** — run payoff table at **near expiry** with 
 **Inputs:** Strike \(K\), total debit \(D = D_{\text{call}} + D_{\text{put}}\)
 
 | Max loss | \(D\) (at \(S = K\)) |
-| Max profit | Unlimited both tails |
+| Max profit | Unlimited upside; downside capped at \(K - D\) (price cannot fall below 0) |
 | **Breakeven up** | \(K + D\) |
 | **Breakeven down** | \(K - D\) |
 
@@ -1265,7 +1310,7 @@ Let net entry = \(D\) if debit, or treat credit as negative \(D\).
 | 11 | Bull put | \(W-C\) | \(K_2-C\) |
 | 12 | Bear put | \(D\) | \(K_2-D\) |
 | 13 | Calendar | \(\approx D\) | Table |
-| 14 | Diagonal | \(\approx N\) | Table |
+| 14 | Diagonal | \(N\), or \(N\) + strike gap if the short strike is inside the long | Table |
 | 15 | Long straddle | \(D\) | \(K \pm D\) |
 | 16 | Long strangle | \(D\) | \(K_p-D\), \(K_c+D\) |
 | 17 | Iron condor | \(W-C\) | \(K_{p2}-C\), \(K_{c1}+C\) |
@@ -1354,16 +1399,16 @@ Typical DTE is guidance only — you choose expirations. Max profit/loss summari
 | 4 | CSP | Bull–neutral | 30–45 | Credit | Premium | Strike − prem | 1 | No* | L1 | 1 |
 | 5 | Protective put | Bull + floor | 30–180 | Debit | Unlimited | Floored | 1 | Yes | L2 | 1 opt |
 | 6 | Collar | Protect + cap | 30–90 | Mixed | Capped @ call | Floored @ put | 1 | Yes | L3 | 2 opt |
-| 7 | Put spread collar | Cheaper protect | 30–90 | Mixed | Capped | Floored, then stock ↓ below short put | 1 | Yes | L3 | 3 opt |
+| 7 | Put spread collar | Cheaper protect | 30–90 | Mixed | Capped | Floored, then stock ↓ below short put | Table | Yes | L3 | 3 opt |
 | 8 | Covered strangle | Neutral income | 30–45 | Credit | Capped @ call | Stock + put ↓ | 1 | Yes | L3 | 2 opt |
 | 9 | Bull call spread | Mod bull | 30–60 | Debit | Width − debit | Debit | 1 | No | L3 | 2 |
 | 10 | Bear call spread | Bear–neutral | 30–45 | Credit | Credit | Width − credit | 1 | No | L3 | 2 |
 | 11 | Bull put spread | Bull–neutral | 30–45 | Credit | Credit | Width − credit | 1 | No | L3 | 2 |
 | 12 | Bear put spread | Bearish | 30–60 | Debit | Width − debit | Debit | 1 | No | L3 | 2 |
 | 13 | Long calendar | Neutral near | Near + far | Debit | Variable | ≈ debit | Table | No | L3 | 2 |
-| 14 | Diagonal | Mild bias | Near + far | Mixed | Variable | ≈ net debit | Table | No | L3 | 2 |
-| 15 | Long straddle | Vol ↑ | 7–45 | Debit | Unlimited tails | Total prem | 2 | No | L3 | 2 |
-| 16 | Long strangle | Vol ↑ cheap | 7–45 | Debit | Unlimited tails | Total prem | 2 | No | L3 | 2 |
+| 14 | Diagonal | Mild bias | Near + far | Mixed | Variable | \(N\), plus strike gap if inverted | Table | No | L3 | 2 |
+| 15 | Long straddle | Vol ↑ | 7–45 | Debit | Unlimited ↑; ↓ capped at \(K - D\) | Total prem | 2 | No | L3 | 2 |
+| 16 | Long strangle | Vol ↑ cheap | 7–45 | Debit | Unlimited ↑; ↓ capped at \(K_p - D\) | Total prem | 2 | No | L3 | 2 |
 | 17 | Iron condor | Range | 30–45 | Credit | Credit | Wing − credit | 2 | No | L3 | 4 |
 | 18 | Iron butterfly | Pin | 30–45 | Credit | Credit | Wing − credit | 2 | No | L3 | 4 |
 | 19 | Long call fly | Pin (calls) | 30–45 | Debit | Wing − debit | Debit | 2 | No | L3 | 3 |
@@ -1372,7 +1417,7 @@ Typical DTE is guidance only — you choose expirations. Max profit/loss summari
 | 22 | PMCC | Bull LEAP | LEAP + short | Mixed | Capped | LEAP cost | Table | No | L2+ | 2 |
 | 23 | Call backspread | Convex bull | 45–90 | Debit/cred | Unlimited ↑ | Zone loss | 1–2 | No | L3 | 2 |
 | 24 | Put backspread | Convex bear | 45–90 | Debit/cred | Large ↓ | Zone loss | 1–2 | No | L3 | 2 |
-| 25 | Stock repair | Repair basis | 60–180 | Mixed | Capped ↑ | Tail ↓ | Table | Yes | L3 | 3 opt |
+| 25 | Stock repair | Repair basis | 60–180 | Mixed | Capped ↑ | Tail ↓ | Table | Yes | L3 | 2 opt |
 
 \*CSP requires cash to secure assignment.
 
@@ -1449,7 +1494,36 @@ When comparing strategies with **different DTE profiles**, state the assumption 
 
 # Part VI — Examples
 
-**Pattern:** Ask outlook → shortlist **≥2–3** structures → **user selects** → execute only when asked.
+CLI end-to-end patterns. Discover flags with `--help` on your installed version.
+
+**Pattern:** Paper by default (live only on explicit request) → pick profile → ask outlook → shortlist **≥2–3** structures → **user selects** → CLI order commands only when asked.
+
+---
+
+## Example -1 — Default paper session and picking a profile
+
+**User:** Help me trade options on AAPL.
+
+**Agent:**
+
+1. Session environment is paper — the user did not ask for live, so the agent does not ask "paper or live?".
+2. List profiles:
+
+```bash
+alpaca profile list
+```
+
+3. User confirms a profile (e.g., `paper`). Set `export ALPACA_PROFILE=paper` for the session — never `-p`/`--profile`.
+4. Verify:
+
+```bash
+alpaca doctor    # classify PAPER/LIVE from Trading: line
+alpaca account get --jq '.account_number'
+```
+
+5. Show full `account_number` and `PAPER`. **STOP** if `alpaca doctor` resolves to live — ask the user to select a paper profile, or to say explicitly that they want live.
+
+**Opting in to live:** only when the user says so (for example, "use my live account"). The agent then lists profiles, the user picks one that resolves to `https://api.alpaca.markets`, and every live submit follows Example 7.
 
 ---
 
@@ -1457,7 +1531,7 @@ When comparing strategies with **different DTE profiles**, state the assumption 
 
 **User:** What options play makes sense on NVDA?
 
-**Agent:** Ask direction, DTE, and max loss. Then run `alpaca position list`, `alpaca data corporate-actions`, and `alpaca data news` through target expiry. Label news-derived dates unconfirmed. Shortlist ≥2 from **Part V** (e.g., #9 bull call, #11 bull put, #4 CSP). **User picks** before any `alpaca order submit`.
+**Agent:** After Example -1 environment/profile selection: ask direction, DTE, and max loss. Then run `alpaca position list`, `alpaca data corporate-actions`, and `alpaca data news` through target expiry. Label news-derived dates unconfirmed. Shortlist ≥2 from **Part V** (e.g., #9 bull call, #11 bull put, #4 CSP). **User picks** before any `alpaca order submit`.
 
 ---
 
@@ -1475,34 +1549,28 @@ When comparing strategies with **different DTE profiles**, state the assumption 
 
 **Agent:**
 
-1. Confirm user selected strategy #17.
-2. Verify paper:
-
-```bash
-alpaca doctor    # Trading: line must read https://paper-api.alpaca.markets
-alpaca account get --jq '{account_number, options_trading_level}'
-```
-
-3. Chain:
+1. Confirm user selected strategy #17 and re-verify the paper profile (`alpaca doctor` → `PAPER`).
+2. Chain:
 
 ```bash
 alpaca data option chain --underlying-symbol SPY --expiration-date-gte 2026-09-01 --expiration-date-lte 2026-10-31
 ```
 
-4. Preview: `--dry-run` request body + max loss.
-5. On yes:
+3. Preview: `--dry-run` request body + max loss + profile + `PAPER`.
+4. On yes (paper, `confirmation_mode: on`):
 
 ```bash
 alpaca order submit --order-class mleg --qty 1 --type limit --limit-price 1.80 --time-in-force day --legs '[ ... 4 legs ... ]'
 ```
 
-6. Monitor: `alpaca order get --order-id …`
+5. Monitor: `alpaca order get --order-id …`
 
 ---
 
 ## Example 3 — Cash-secured put (wheel step 1)
 
 ```bash
+CLIENT_ORDER_ID="$(uuidgen)"  # once per logical order; reuse on dry-run, submit, and retry
 alpaca order submit \
   --symbol AAPL251017P00210000 \
   --qty 1 \
@@ -1511,7 +1579,7 @@ alpaca order submit \
   --limit-price 3.20 \
   --time-in-force day \
   --position-intent sell_to_open \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 ```
 
 ---
@@ -1519,6 +1587,7 @@ alpaca order submit \
 ## Example 4 — Protective put (stock already held)
 
 ```bash
+CLIENT_ORDER_ID="$(uuidgen)"  # once per logical order; reuse on dry-run, submit, and retry
 alpaca position get --symbol-or-asset-id AAPL
 alpaca order submit \
   --symbol AAPL251017P00200000 \
@@ -1528,7 +1597,7 @@ alpaca order submit \
   --limit-price 2.50 \
   --time-in-force day \
   --position-intent buy_to_open \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 ```
 
 ---
@@ -1536,13 +1605,14 @@ alpaca order submit \
 ## Example 5 — Bull call spread
 
 ```bash
+CLIENT_ORDER_ID="$(uuidgen)"  # once per logical order; reuse on dry-run, submit, and retry
 alpaca order submit \
   --order-class mleg \
   --qty 1 \
   --type limit \
   --limit-price 0.95 \
   --time-in-force day \
-  --client-order-id "$(uuidgen)" \
+  --client-order-id "$CLIENT_ORDER_ID" \
   --legs '[
     {"symbol": "AAPL251017C00210000", "ratio_qty": "1", "side": "buy", "position_intent": "buy_to_open"},
     {"symbol": "AAPL251017C00220000", "ratio_qty": "1", "side": "sell", "position_intent": "sell_to_open"}
@@ -1551,17 +1621,31 @@ alpaca order submit \
 
 ---
 
-## Example 6 — Auto-submit (`confirmation_mode: off`)
+## Example 6 — Auto-submit (`confirmation_mode: off`) on paper
 
 **User:** Paper bull put spread on AAPL; don't ask me to confirm each order.
 
 **Agent:**
 
-1. Set `confirmation_mode: off`. The paper gate still runs before every submit.
-2. Run payoff + preview table (max loss, legs, CLI command, `--dry-run` body).
-3. Log `confirmation_mode: off` in `notes.md`.
-4. Execute `alpaca order submit --order-class mleg ... --legs '[ ... ]'` without yes/no prompt.
-5. Monitor with `alpaca order get --order-id …`.
+1. Confirm environment is paper and profile still resolves to paper via `alpaca doctor`.
+2. Set `confirmation_mode: off`.
+3. Run payoff + preview table (max loss, legs, CLI command, `--dry-run` body, profile, `PAPER`).
+4. Log `confirmation_mode: off` in `notes.md`.
+5. Execute `alpaca order submit --order-class mleg ... --legs '[ ... ]'` without yes/no prompt.
+6. Monitor with `alpaca order get --order-id …`.
+
+---
+
+## Example 7 — Live order requires typing `LIVE`, even with `confirmation_mode: off`
+
+**User:** Live trade the previewed iron condor. Don't ask me to confirm — `confirmation_mode: off`.
+
+**Agent:**
+
+1. Confirm environment is live and profile resolves to `https://api.alpaca.markets`.
+2. Show preview with real-money warning, profile, `LIVE`, max loss, and `--dry-run` body.
+3. User replies "yes" → **reject**. Require the literal word `LIVE`.
+4. User types `LIVE` → submit. `confirmation_mode: off` does not skip this gate.
 
 ---
 
@@ -1577,10 +1661,22 @@ All commands require `required_permissions: ["all"]`. Output is JSON by default;
 
 ```bash
 alpaca version
-alpaca doctor    # Trading: line must read https://paper-api.alpaca.markets
+alpaca profile list
+# Paper unless the user explicitly asked for live; user picks a profile; then:
+export ALPACA_PROFILE=<chosen-profile>   # never -p/--profile per command
+alpaca doctor    # classify PAPER/LIVE from Trading: line; must match the session environment
 alpaca account get --jq '{account_number, status, buying_power, options_trading_level, options_buying_power, equity}'
 alpaca clock
 ```
+
+### Profile & environment selection
+
+- List: `alpaca profile list`
+- Activate for the session: `export ALPACA_PROFILE=<name>` — **never** `-p`/`--profile` on individual commands (`alpaca doctor` ignores `-p`)
+- Classify environment from `alpaca doctor`'s `Trading:` line:
+  - `https://paper-api.alpaca.markets` → `PAPER`
+  - `https://api.alpaca.markets` → `LIVE`
+- Gotcha: a profile named "paper" can still resolve to live if `ALPACA_LIVE_TRADE=true` is exported — always trust `alpaca doctor`, not the profile name
 
 ---
 
@@ -1653,7 +1749,8 @@ Alpaca has **no dedicated earnings-calendar endpoint**. Search News for earnings
 ```bash
 alpaca order submit --help
 
-# Buy to open — long call
+# Buy to open — long call. New id; reuse it for this order's --dry-run and submit.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --symbol AAPL250919C00210000 \
   --qty 1 \
@@ -1662,9 +1759,10 @@ alpaca order submit \
   --limit-price 4.25 \
   --time-in-force day \
   --position-intent buy_to_open \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 
-# Sell to open — cash-secured put
+# Sell to open — cash-secured put. Different order, so a new id.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --symbol AAPL250919P00200000 \
   --qty 1 \
@@ -1673,9 +1771,10 @@ alpaca order submit \
   --limit-price 2.10 \
   --time-in-force day \
   --position-intent sell_to_open \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 
-# Sell to close
+# Sell to close. Different order, so a new id.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --symbol AAPL250919C00210000 \
   --qty 1 \
@@ -1684,7 +1783,7 @@ alpaca order submit \
   --limit-price 5.00 \
   --time-in-force day \
   --position-intent sell_to_close \
-  --client-order-id "$(uuidgen)"
+  --client-order-id "$CLIENT_ORDER_ID"
 ```
 
 ---
@@ -1694,14 +1793,15 @@ alpaca order submit \
 `alpaca order submit --order-class mleg` takes the legs as a JSON array in `--legs` (up to 4). Omit `--symbol`, `--side`, and `--position-intent` at the top level — each leg carries its own. Add `--dry-run` to print the request body without submitting.
 
 ```bash
-# Iron condor (4 legs)
+# Iron condor (4 legs). New id; reuse it for this order's --dry-run and submit.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --order-class mleg \
   --qty 1 \
   --type limit \
   --limit-price 1.80 \
   --time-in-force day \
-  --client-order-id "ic-spy-cli-001" \
+  --client-order-id "$CLIENT_ORDER_ID" \
   --legs '[
     {"symbol": "SPY250919P00550000", "ratio_qty": "1", "side": "buy", "position_intent": "buy_to_open"},
     {"symbol": "SPY250919P00555000", "ratio_qty": "1", "side": "sell", "position_intent": "sell_to_open"},
@@ -1709,27 +1809,29 @@ alpaca order submit \
     {"symbol": "SPY250919C00570000", "ratio_qty": "1", "side": "buy", "position_intent": "buy_to_open"}
   ]'
 
-# Bull call spread (2 legs)
+# Bull call spread (2 legs). Different order, so a new id.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --order-class mleg \
   --qty 1 \
   --type limit \
   --limit-price 1.00 \
   --time-in-force day \
-  --client-order-id "$(uuidgen)" \
+  --client-order-id "$CLIENT_ORDER_ID" \
   --legs '[
     {"symbol": "AAPL250919C00190000", "ratio_qty": "1", "side": "buy", "position_intent": "buy_to_open"},
     {"symbol": "AAPL250919C00210000", "ratio_qty": "1", "side": "sell", "position_intent": "sell_to_open"}
   ]'
 
-# Long call butterfly (1:2:1)
+# Long call butterfly (1:2:1). Different order, so a new id.
+CLIENT_ORDER_ID="$(uuidgen)"
 alpaca order submit \
   --order-class mleg \
   --qty 1 \
   --type limit \
   --limit-price 0.45 \
   --time-in-force day \
-  --client-order-id "$(uuidgen)" \
+  --client-order-id "$CLIENT_ORDER_ID" \
   --legs '[
     {"symbol": "SPY250919C00560000", "ratio_qty": "1", "side": "buy", "position_intent": "buy_to_open"},
     {"symbol": "SPY250919C00565000", "ratio_qty": "2", "side": "sell", "position_intent": "sell_to_open"},
@@ -1782,8 +1884,11 @@ alpaca option contracts --underlying-symbols AAPL --expiration-date-gte 2026-09-
 
 ## Idempotency
 
-Always set `--client-order-id` on submissions. On failure, query before retry:
+Generate **one** client order id per logical order and reuse it for `--dry-run`, the real submit, and any recovery query. Calling `uuidgen` again on retry can duplicate the order if the first submit landed. Do not reuse a fixed example id for a different order.
 
 ```bash
-alpaca order get-by-client-id --client-order-id {uuid}
+CLIENT_ORDER_ID="$(uuidgen)"
+alpaca order submit ... --client-order-id "$CLIENT_ORDER_ID"
+# timeout or unknown result — query this id before any retry
+alpaca order get-by-client-id --client-order-id "$CLIENT_ORDER_ID"
 ```
